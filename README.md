@@ -4,13 +4,14 @@
 
 # Tiny Robot Coffee Buddy Art Jam
 
-One square PNG picture, 1024 × 1024 pixels, 734,980 bytes: the cutest tiny
+One square PNG picture, 1024 × 1024 pixels, 731,564 bytes: the cutest tiny
 robot buddy holding a cup of coffee.
 
 ![coffee buddy](coffee-buddy.png)
 
-A little teal robot with big friendly eyes and a small happy smile, holding a
-steaming cup of coffee with both hands, on a plain warm cream background.
+A little teal robot with big sparkling starlit eyes and a wide happy smile,
+holding a steaming cup of coffee with both hands, wrapped in a soft warm
+golden glow on a clean amber background.
 
 ## How it works
 
