@@ -1,62 +1,77 @@
-#!/usr/bin/env python3
-"""Write the coffee-buddy art entry to the grader's output directory.
+"""Coffee Buddy art entry runner.
 
-Copies the shipped coffee-buddy.png byte-for-byte to <output>/entry.png,
-then reads it back and verifies the bytes match.
+Copies the bundled artwork into the grader output directory after
+checking that the PNG is well formed and within the size limits.
+Only the standard library is used, and the only environment input
+is MAKEFUN_OUTPUT_DIR, which selects where entry.png is written.
 """
+
 import os
 import struct
 import sys
+from pathlib import Path
 
-SOURCE_NAME = "coffee-buddy.png"
-ENTRY_NAME = "entry.png"
-MAX_BYTES = 1048576
-MAX_SIDE = 1024
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+MAX_EDGE_PX = 1024
+MAX_FILE_BYTES = 1_048_576
 
 
-def check_png(data):
-    """Gate: whole PNG, square, at most 1024x1024, at most 1 MiB."""
-    if len(data) > MAX_BYTES:
-        return "gate failed: image over 1 MiB"
-    if data[:8] != b"\x89PNG\r\n\x1a\n":
-        return "gate failed: not a PNG"
-    if len(data) < 33 or data[12:16] != b"IHDR":
-        return "gate failed: no IHDR"
+def fail(message: str) -> "SystemExit":
+    print(f"error: {message}", file=sys.stderr)
+    return SystemExit(1)
+
+
+def check_png(data: bytes) -> None:
+    if len(data) < 8 or data[:8] != PNG_MAGIC:
+        raise ValueError("not a PNG file: bad 8-byte signature")
+    if len(data) < 24:
+        raise ValueError("PNG file too short to hold an IHDR chunk")
+    if data[12:16] != b"IHDR":
+        raise ValueError("first PNG chunk is not IHDR")
     width, height = struct.unpack(">II", data[16:24])
-    if width != height or width > MAX_SIDE or height < 1:
-        return "gate failed: image must be square and at most 1024x1024"
-    return None
+    if width != height:
+        raise ValueError(f"image must be square, got {width}x{height}")
+    if width > MAX_EDGE_PX or height > MAX_EDGE_PX:
+        raise ValueError(
+            f"image edge {width}px exceeds the {MAX_EDGE_PX}px limit"
+        )
+    if len(data) > MAX_FILE_BYTES:
+        raise ValueError(
+            f"image is {len(data)} bytes, over the {MAX_FILE_BYTES} byte limit"
+        )
 
 
-def output_dir():
-    for var in ("MAKEFUN_OUTPUT_DIR", "OUTPUT_DIR"):
-        value = os.environ.get(var)
-        if value:
-            return value
-    if os.path.isdir("/output"):
-        return "/output"
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
-
-
-def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    with open(os.path.join(here, SOURCE_NAME), "rb") as f:
-        data = f.read()
-    problem = check_png(data)
-    if problem:
-        print(problem, file=sys.stderr)
+def main() -> int:
+    here = Path(__file__).resolve().parent
+    source = here / "coffee-buddy.png"
+    try:
+        blob = source.read_bytes()
+    except OSError as exc:
+        print(f"error: cannot read {source}: {exc}", file=sys.stderr)
         return 1
-    out_dir = output_dir()
-    os.makedirs(out_dir, exist_ok=True)
-    out_path = os.path.join(out_dir, ENTRY_NAME)
-    with open(out_path, "wb") as f:
-        f.write(data)
-    with open(out_path, "rb") as f:
-        back = f.read()
-    if back != data:
-        print("verify failed: output bytes differ", file=sys.stderr)
+
+    try:
+        check_png(blob)
+    except ValueError as exc:
+        print(f"error: PNG gate failed: {exc}", file=sys.stderr)
         return 1
-    print(f"wrote {len(data)} bytes to {out_path}")
+
+    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "output")
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        target = out_dir / "entry.png"
+        target.write_bytes(blob)
+        written = target.read_bytes()
+    except OSError as exc:
+        print(f"error: cannot write output: {exc}", file=sys.stderr)
+        return 1
+
+    if written != blob:
+        print("error: written entry.png differs from coffee-buddy.png",
+              file=sys.stderr)
+        return 1
+
+    print(f"wrote {len(blob)} bytes to {target}")
     return 0
 
 
